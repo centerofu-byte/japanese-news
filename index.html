@@ -164,6 +164,53 @@ th{background:#f7f5f0}
 @media(min-width:480px) and (max-width:660px){.hero>svg{width:87%}.hero{height:320px}.copy p{max-width:220px}}
 @media(max-width:365px){nav svg{display:none}.tabs{gap:12px}.btn,.primary{padding:9px}.copy h1{font-size:23px}}
 
+
+/* Daily word study calendar */
+.wordbook .tip{margin:6px 0;color:var(--gray)}
+.wb-tabs{display:flex;gap:8px;margin:12px 0 18px;flex-wrap:wrap}
+.wb-tabs .selected{background:var(--ink);border-color:var(--ink);color:white}
+.study-calendar,.study-summary{background:white;border:1px solid var(--line);border-radius:17px;padding:18px 20px;margin:16px 0}
+.cal-top{gap:8px;margin-bottom:14px!important}
+.cal-top h2{text-align:center;flex:1;white-space:nowrap}
+.cal-arrow{padding:9px 13px}
+.cal-arrow:disabled{opacity:.35}
+.cal-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;text-align:center}
+.cal-week{font-size:13px;font-weight:700;color:var(--gray);padding:5px 0}
+.cal-week:first-child{color:var(--red)}
+.cal-day{min-height:55px;border:1px solid var(--line);border-radius:9px;background:#faf9f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.25;min-width:0}
+.cal-day strong{font-size:16px}.cal-day small{font-size:11px;color:var(--gray)}
+.cal-day:disabled{opacity:.28;background:white;border-color:transparent}
+.cal-day:hover:not(:disabled){border-color:var(--red)}
+.cal-today{border:2px solid var(--red)}
+.cal-complete{background:#e1f2eb;border-color:#b2d7c9;color:var(--green)}
+.cal-complete small{color:var(--green);font-weight:800}
+.cal-selected{background:var(--ink);color:white;border-color:var(--ink)}
+.cal-selected small{color:#e7edf2}
+.cal-legend{display:flex;gap:12px;font-size:12px;color:var(--gray);margin-top:12px;flex-wrap:wrap}
+.cal-legend span:first-child{color:var(--red)}.cal-legend-done{color:var(--green)}
+.study-summary .between{margin:0!important}.study-summary h2{font-size:19px}
+.study-progress{height:8px;border-radius:9px;background:#eeeae4;overflow:hidden;margin:13px 0}
+.study-progress i{display:block;height:100%;background:var(--green);border-radius:9px;transition:width .2s}
+.word-link{display:inline-block;color:var(--ink);text-decoration:underline;text-decoration-color:#b4c6cb;text-underline-offset:4px}
+.word-link:hover,.word-link:focus-visible{color:#127362}
+.word-link b{font-size:24px}.word-link span{font-size:12px;color:var(--gray)}
+.hanja-links{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
+.hanja-links a{background:#ecf3f1;color:#226c5e;padding:1px 7px;border-radius:5px;font-size:15px;line-height:1.6;border:1px solid #d8e5df}
+.hanja-links a:hover{background:#d7e9e1}
+.daily-word{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto auto auto}
+.daily-word.studied{background:#f1f8f3;border-radius:8px}
+.study-check{display:inline-flex;gap:4px;align-items:center;font-size:13px;white-space:nowrap;padding:4px}
+.study-check input{width:18px;height:18px}
+@media(max-width:660px){
+ .study-calendar,.study-summary{padding:12px}
+ .cal-grid{gap:3px}.cal-day{min-height:44px}.cal-day strong{font-size:14px}.cal-day small{font-size:10px}
+ .cal-top{gap:4px}.cal-top h2{font-size:17px}.cal-top .btn{padding:7px 9px}
+ .daily-word{grid-template-columns:minmax(0,1fr) auto auto auto;gap:7px}
+ .daily-word>div:nth-child(2){grid-row:2;grid-column:1/-1;padding-left:3px}
+ .word-link b{font-size:23px}.study-check{padding:3px}.study-check span{font-size:12px}
+ .wordbook .between h2{font-size:17px}
+}
+
 </style></head>
 <body>
 <header><div class="wrap top">
@@ -318,20 +365,93 @@ function reader(){
    r.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();r.click()}};
  });
 }
+
+const studyStart='2026-12-28', studyDayMs=86400000;
+const studyToday=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+const studyISO=d=>d.toISOString().slice(0,10);
+const studyOffset=d=>Math.floor((Date.parse(d+'T00:00:00Z')-Date.parse(studyStart+'T00:00:00Z'))/studyDayMs);
+let studyDate=studyToday()<studyStart?studyStart:studyToday(), studyMonth=studyDate.slice(0,7);
+let wordMode='daily';
+db.wordStudy=db.wordStudy&&typeof db.wordStudy==='object'?db.wordStudy:{};
+function dayWords(date){
+ const offset=studyOffset(date);
+ if(!Number.isFinite(offset)||offset<0||!words.length)return [];
+ const count=Math.min(20,words.length);
+ const old=db.wordStudy[date]?.ids;
+ if(Array.isArray(old)&&old.length===count){
+  const byId=new Map(words.map(w=>[w[0],w]));
+  const saved=old.map(n=>byId.get(n));
+  if(saved.every(Boolean))return saved;
+ }
+ return Array.from({length:count},(_,i)=>words[(offset*20+i)%words.length]);
+}
+function dayStudy(date,rows){
+ const record=db.wordStudy[date];
+ const done=Array.isArray(record?.done)?record.done:[];
+ return {ids:rows.map(w=>w[0]),done:rows.map(w=>w[0]).filter(n=>done.includes(n))};
+}
+const hanjaChars=w=>[...new Set(w.match(/\p{Script=Han}/gu)||[])];
+const hanjaURL=w=>'https://hanja.dict.naver.com/#/search?query='+encodeURIComponent(w);
+const japanURL=w=>'https://ja.dict.naver.com/#/search?query='+encodeURIComponent(w);
+function wordLinks(w){
+ const chars=hanjaChars(w);
+ const query=chars.length===1?chars[0]:chars.join('');
+ const href=chars.length?hanjaURL(query):japanURL(w);
+ const label=chars.length?'네이버 한자사전':'네이버 일본어사전';
+ return '<a class="word-link" lang="ja" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" title="'+label+' (새 탭)"><b>'+esc(w)+'</b><span aria-hidden="true"> ↗</span></a>'+
+  (chars.length>1?'<div class="hanja-links" aria-label="한자별 검색">'+chars.map(c=>'<a href="'+esc(hanjaURL(c))+'" target="_blank" rel="noopener noreferrer" title="'+esc(c)+' 한자사전 (새 탭)" lang="ja">'+esc(c)+'</a>').join('')+'</div>':'');
+}
 function wordbook(){
- app.innerHTML=`<div class="reader"><div class="between"><h1>단어장</h1><a href="#quiz/words" class="primary">${icon('quiz')} 단어 퀴즈</a></div><div class="tools">${find('단어, 요미가나, 한국어 뜻 검색',term)}<button id="mine" class="btn">${icon('save')} 저장한 단어</button></div><div id="results"></div></div>`;
- $('.find input').oninput=e=>{term=e.target.value;page=0;draw()};
- $('#mine').onclick=()=>{kind=kind==='전체'?'저장':'전체';page=0;draw()};
- function draw(){
+ const isDaily=wordMode==='daily';
+ app.innerHTML=`<div class="reader wordbook"><div class="between"><div><h1>단어장</h1><p class="tip">하루 20개씩, 꾸준히 익히세요.</p></div><a href="#quiz/words" class="btn">${icon('quiz')} 전체 퀴즈</a></div>
+ <div class="wb-tabs" aria-label="단어장 보기"><button id="modeDaily" class="btn ${isDaily?'selected':''}" aria-pressed="${isDaily}">날짜별 학습</button><button id="modeAll" class="btn ${!isDaily?'selected':''}" aria-pressed="${!isDaily}">전체 단어 검색</button></div>
+ ${isDaily?'<section class="study-calendar" id="calendar" aria-label="학습 달력"></section>':'<div class="tools">'+find('단어, 요미가나, 한국어 뜻 검색',term)+'<button id="mine" class="btn">'+icon('save')+' 저장한 단어</button></div>'}<div id="results"></div></div>`;
+ $('#modeDaily').onclick=()=>{wordMode='daily';wordbook()};
+ $('#modeAll').onclick=()=>{wordMode='all';wordbook()};
+ const row=([n,w,k,p,m],daily=false,done=false)=>`<div class="word ${daily?'daily-word':''} ${done?'studied':''}"><div>${wordLinks(w)}<div lang="ja">${esc(k||'읽기 미등록')}</div></div><div><small>${esc(p)}</small> ${esc(m||'원본에 뜻 없음')}</div>${k?sound(esc(k)):'<span></span>'}${mark('w'+n)}${daily?`<label class="study-check" title="학습 완료"><input type="checkbox" data-study="${esc(n)}" ${done?'checked':''} aria-label="${esc(w)} 학습 완료"><span>완료</span></label>`:''}</div>`;
+ if(isDaily){
+  function draw(){
+   const rows=dayWords(studyDate),rec=dayStudy(studyDate,rows),count=rec.done.length,today=studyToday();
+   // UTC calendar math avoids browser time-zone and daylight-saving shifts.
+   const [y,m]=studyMonth.split('-').map(Number);
+   const first=new Date(Date.UTC(y,m-1,1)),days=new Date(Date.UTC(y,m,0)).getUTCDate();
+   const week=['일','월','화','수','목','금','토'];
+   const cells=Array(first.getUTCDay()).fill('<span class="cal-blank"></span>');
+   for(let i=1;i<=days;i++){
+    const date=studyISO(new Date(Date.UTC(y,m-1,i))),valid=date>=studyStart;
+    const day=valid?dayWords(date):[],progress=valid?dayStudy(date,day).done.length:0;
+    cells.push(`<button class="cal-day ${date===studyDate?'cal-selected':''} ${date===today?'cal-today':''} ${progress&&progress===day.length?'cal-complete':''}" data-date="${date}" ${valid?'':'disabled'} aria-pressed="${date===studyDate}" aria-label="${date} ${valid?progress+'/'+day.length+'개 완료':'학습 시작 전'}"><strong>${i}</strong><small>${valid?progress===day.length&&day.length?'✓':progress?progress+'/'+day.length:'20개':''}</small></button>`)
+   }
+   $('#calendar').innerHTML=`<div class="between cal-top"><button class="btn cal-arrow" id="previousMonth" aria-label="이전 달" ${studyMonth<=studyStart.slice(0,7)?'disabled':''}>${icon('prev')}</button><h2>${y}년 ${m}월</h2><button class="btn cal-arrow" id="nextMonth" aria-label="다음 달">${icon('next')}</button><button class="btn" id="todayStudy">오늘</button></div>
+    <div class="cal-grid">${week.map(d=>'<span class="cal-week">'+d+'</span>').join('')}${cells.join('')}</div><p class="cal-legend"><span>● 오늘</span> <span class="cal-legend-done">✓ 완료</span> <span>날짜를 눌러 학습할 단어 확인</span></p>`;
+   $('#results').innerHTML=`<section class="study-summary"><div class="between"><div><h2>${studyDate} 학습 · ${studyOffset(studyDate)+1}일차</h2><p class="tip">${count} / ${rows.length}개 완료 · 전체 ${words.length.toLocaleString()}개</p></div><button id="completeDay" class="btn" ${!rows.length?'disabled':''}>${count===rows.length&&rows.length?'완료 취소':'모두 완료'}</button></div><div class="study-progress" aria-label="${count}/${rows.length}개 완료" role="progressbar" aria-valuemin="0" aria-valuemax="${rows.length||20}" aria-valuenow="${count}"><i style="width:${rows.length?count/rows.length*100:0}%"></i></div><p class="tip">단어와 개별 한자를 누르면 사전이 새 탭에서 열립니다. 완료 기록은 이 브라우저에 저장됩니다.</p></section>`+rows.map(w=>row(w,true,rec.done.includes(w[0]))).join('');
+   const shift=n=>{studyMonth=studyISO(new Date(Date.UTC(y,m-1+n,1))).slice(0,7);draw()};
+   $('#previousMonth').onclick=()=>shift(-1);$('#nextMonth').onclick=()=>shift(1);
+   $('#todayStudy').onclick=()=>{studyDate=today<studyStart?studyStart:today;studyMonth=studyDate.slice(0,7);draw()};
+   document.querySelectorAll('.cal-day:not(:disabled)').forEach(b=>b.onclick=()=>{studyDate=b.dataset.date;draw()});
+   document.querySelectorAll('[data-study]').forEach(b=>b.onchange=()=>{
+    const keys=new Set(rec.done);
+    if(b.checked)keys.add(b.dataset.study);else keys.delete(b.dataset.study);
+    db.wordStudy[studyDate]={ids:rec.ids,done:[...keys]};persist();draw();
+    document.querySelector('[data-study="'+b.dataset.study+'"]')?.focus({preventScroll:true});
+   });
+   $('#completeDay').onclick=()=>{db.wordStudy[studyDate]={ids:rec.ids,done:count===rows.length?[]:rec.ids};persist();draw();toast(count===rows.length?'완료를 취소했습니다.':'오늘 단어 학습을 완료했습니다.')};
+  }
+  draw();
+  return
+ }
+ $('.find input').oninput=e=>{term=e.target.value;page=0;drawAll()};
+ $('#mine').onclick=()=>{kind=kind==='전체'?'저장':'전체';page=0;drawAll()};
+ function drawAll(){
   $('#mine').classList.toggle('on',kind==='저장');
   const rows=words.filter(w=>(kind==='전체'||db.marks['w'+w[0]])&&match(w.join(' '),term));
   const last=Math.max(0,Math.ceil(rows.length/30)-1);page=Math.min(page,last);
-  $('#results').innerHTML=`<p>${rows.length.toLocaleString()}개 단어</p>`+rows.slice(page*30,page*30+30).map(([n,w,k,p,m])=>`<div class="word"><div><b lang="ja">${esc(w)}</b><div lang="ja">${esc(k)}</div></div><div><small>${esc(p)}</small> ${esc(m||'원본에 뜻 없음')}</div>${sound(esc(k))}${mark('w'+n)}</div>`).join('')+
-  `<div class="between"><button id="back" class="btn" ${!page?'disabled':''}>이전</button>${page+1} / ${last+1}<button id="more" class="btn" ${page===last?'disabled':''}>다음</button></div>`;
-  $('#back').onclick=()=>{page--;draw();scrollTo(0,0)};
-  $('#more').onclick=()=>{page++;draw();scrollTo(0,0)};
+  $('#results').innerHTML=`<p>${rows.length.toLocaleString()}개 단어</p>`+rows.slice(page*30,page*30+30).map(w=>row(w)).join('')+
+   `<div class="between"><button id="back" class="btn" ${!page?'disabled':''}>이전</button>${page+1} / ${last+1}<button id="more" class="btn" ${page===last?'disabled':''}>다음</button></div>`;
+  $('#back').onclick=()=>{page--;drawAll();scrollTo(0,0)};
+  $('#more').onclick=()=>{page++;drawAll();scrollTo(0,0)};
  }
- draw()
+ drawAll()
 }
 const lessonCards=lessons.flatMap(l=>l.cards.map(([w,k,m],i)=>({key:l.id+'-'+i,w,k,m})));
 const dict=words.filter(a=>a[4].trim()).map(([n,w,k,p,m])=>({key:'w'+n,w,k,m}));
