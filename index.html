@@ -197,6 +197,9 @@ th{background:#f7f5f0}
 .hanja-links{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0}
 .hanja-links a{background:#ecf3f1;color:#226c5e;padding:1px 7px;border-radius:5px;font-size:15px;line-height:1.6;border:1px solid #d8e5df}
 .hanja-links a:hover{background:#d7e9e1}
+.dict-fallback{margin:3px 0 5px;font-size:12px;color:#657774}
+.dict-fallback summary{cursor:pointer;line-height:1.5;color:inherit}
+.dict-fallback .hanja-links a{font-size:13px}
 .daily-word{grid-template-columns:minmax(0,1fr) minmax(0,2fr) auto auto auto}
 .daily-word.studied{background:#f1f8f3;border-radius:8px}
 .study-check{display:inline-flex;gap:4px;align-items:center;font-size:13px;white-space:nowrap;padding:4px}
@@ -395,11 +398,12 @@ const hanjaURL=w=>'https://hanja.dict.naver.com/#/search?query='+encodeURICompon
 const japanURL=w=>'https://ja.dict.naver.com/#/search?query='+encodeURIComponent(w);
 function wordLinks(w){
  const chars=hanjaChars(w);
- const query=chars.length===1?chars[0]:chars.join('');
- const href=chars.length?hanjaURL(query):japanURL(w);
- const label=chars.length?'네이버 한자사전':'네이버 일본어사전';
- return '<a class="word-link" lang="ja" href="'+esc(href)+'" target="_blank" rel="noopener noreferrer" title="'+label+' (새 탭)"><b>'+esc(w)+'</b><span aria-hidden="true"> ↗</span></a>'+
-  (chars.length>1?'<div class="hanja-links" aria-label="한자별 검색">'+chars.map(c=>'<a href="'+esc(hanjaURL(c))+'" target="_blank" rel="noopener noreferrer" title="'+esc(c)+' 한자사전 (새 탭)" lang="ja">'+esc(c)+'</a>').join('')+'</div>':'');
+ const primary='<a class="word-link" lang="ja" href="'+esc(japanURL(w))+'" target="_blank" rel="noopener noreferrer" title="네이버 일본어사전 (새 탭)"><b>'+esc(w)+'</b><span aria-hidden="true"> ↗</span></a>';
+ const individual=(chars.length&&(chars.length>1||w!==chars[0])?'<div class="hanja-links" aria-label="한자별 일본어사전 검색">'+chars.map(c=>'<a href="'+esc(japanURL(c))+'" target="_blank" rel="noopener noreferrer" title="'+esc(c)+' 일본어사전 (새 탭)" lang="ja">'+esc(c)+'</a>').join('')+'</div>':'');
+ // External dictionary results cannot be read across origins on this static site.
+ // Only reveal the alternate dictionary after the learner selects "no result".
+ const fallback=chars.length?'<details class="dict-fallback"><summary>일본어사전에 없으면</summary><div class="hanja-links" aria-label="한자사전 대체 검색">'+chars.map(c=>'<a href="'+esc(hanjaURL(c))+'" target="_blank" rel="noopener noreferrer" title="'+esc(c)+' 한자사전 (새 탭)" lang="ja">'+esc(c)+(chars.length===1?' 한자사전 ↗':'')+'</a>').join('')+'</div></details>':'';
+ return primary+individual+fallback;
 }
 function wordbook(){
  const isDaily=wordMode==='daily';
@@ -424,7 +428,7 @@ function wordbook(){
    }
    $('#calendar').innerHTML=`<div class="between cal-top"><button class="btn cal-arrow" id="previousMonth" aria-label="이전 달" ${studyMonth<=studyStart.slice(0,7)?'disabled':''}>${icon('prev')}</button><h2>${y}년 ${m}월</h2><button class="btn cal-arrow" id="nextMonth" aria-label="다음 달">${icon('next')}</button><button class="btn" id="todayStudy">오늘</button></div>
     <div class="cal-grid">${week.map(d=>'<span class="cal-week">'+d+'</span>').join('')}${cells.join('')}</div><p class="cal-legend"><span>● 오늘</span> <span class="cal-legend-done">✓ 완료</span> <span>날짜를 눌러 학습할 단어 확인</span></p>`;
-   $('#results').innerHTML=`<section class="study-summary"><div class="between"><div><h2>${studyDate} 학습 · ${studyOffset(studyDate)+1}일차</h2><p class="tip">${count} / ${rows.length}개 완료 · 전체 ${words.length.toLocaleString()}개</p></div><button id="completeDay" class="btn" ${!rows.length?'disabled':''}>${count===rows.length&&rows.length?'완료 취소':'모두 완료'}</button></div><div class="study-progress" aria-label="${count}/${rows.length}개 완료" role="progressbar" aria-valuemin="0" aria-valuemax="${rows.length||20}" aria-valuenow="${count}"><i style="width:${rows.length?count/rows.length*100:0}%"></i></div><p class="tip">단어와 개별 한자를 누르면 사전이 새 탭에서 열립니다. 완료 기록은 이 브라우저에 저장됩니다.</p></section>`+rows.map(w=>row(w,true,rec.done.includes(w[0]))).join('');
+   $('#results').innerHTML=`<section class="study-summary"><div class="between"><div><h2>${studyDate} 학습 · ${studyOffset(studyDate)+1}일차</h2><p class="tip">${count} / ${rows.length}개 완료 · 전체 ${words.length.toLocaleString()}개</p></div><button id="completeDay" class="btn" ${!rows.length?'disabled':''}>${count===rows.length&&rows.length?'완료 취소':'모두 완료'}</button></div><div class="study-progress" aria-label="${count}/${rows.length}개 완료" role="progressbar" aria-valuemin="0" aria-valuemax="${rows.length||20}" aria-valuenow="${count}"><i style="width:${rows.length?count/rows.length*100:0}%"></i></div><p class="tip">단어와 개별 한자는 일본어사전에서 먼저 검색됩니다. 결과가 없으면 ‘일본어사전에 없으면’을 열어 한자사전을 이용하세요. 완료 기록은 이 브라우저에 저장됩니다.</p></section>`+rows.map(w=>row(w,true,rec.done.includes(w[0]))).join('');
    const shift=n=>{studyMonth=studyISO(new Date(Date.UTC(y,m-1+n,1))).slice(0,7);draw()};
    $('#previousMonth').onclick=()=>shift(-1);$('#nextMonth').onclick=()=>shift(1);
    $('#todayStudy').onclick=()=>{studyDate=today<studyStart?studyStart:today;studyMonth=studyDate.slice(0,7);draw()};
